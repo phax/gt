@@ -684,6 +684,11 @@ ARC_DEFINE_LISTMETHOD (IMP)
     {
       // get the name and convert it
       char sName [_MAX_PATH];
+      if (aLH.nNameLen >= sizeof (sName))
+      {
+        SetErrorCode (ARCERR_UNEXPECTED_VALUE);
+        break;
+      }
       memcpy (sName, g_dirbufsrc + GT_IMP_LH_SIZE, aLH.nNameLen);
       sName [aLH.nNameLen] = '\0';
 

@@ -3,7 +3,9 @@
 #include "gt_cmdline_args.hxx"
 #include "gt_cmdline_params.hxx"
 #include "gt_configfile.hxx"
+#ifdef _MSC_VER
 #include "gt_crashtracker.hxx"
+#endif
 #include "gt_driveinfo.hxx"
 #include "gt_errormsg.hxx"
 #include "gt_output.hxx"
@@ -145,8 +147,14 @@ static bool __IsSwitch (LPCTSTR s)
 //--------------------------------------------------------------------
 {
   ASSERT (s && *s);
+#ifdef _WIN32
   return (*s == _T ('-') || *s == _T ('/')) &&
          (_tcslen (s) > 1);
+#else
+  // '/' starts an absolute path on POSIX
+  return *s == _T ('-') &&
+         (_tcslen (s) > 1);
+#endif
 }
 
 /*! After all cmdline swicthes are registered, it's time to apply them.
@@ -355,7 +363,12 @@ static void __ShowSyntax (const bool bWithParams)
     for (; !(cit == aCopy.end ()); ++cit)
     {
       // 11 is the length of the longest switch
+#ifdef _WIN32
       out_format (_T ("  /%-11s - "), (*cit)->m_sName);
+#else
+      // only '-' starts a switch on POSIX
+      out_format (_T ("  -%-11s - "), (*cit)->m_sName);
+#endif
       out_append (rc ((*cit)->m_nHelpResID));
       out_append (_T ("\n"));
     }
@@ -451,9 +464,15 @@ static void __CheckVMWare ()
 }
 */
 
+#ifdef _WIN32
 //--------------------------------------------------------------------
 int __cdecl main ()
 //--------------------------------------------------------------------
+#else
+//--------------------------------------------------------------------
+int main (int nArgc, char** pArgv)
+//--------------------------------------------------------------------
+#endif
 {
   // dummies, in case we'll ever have an WinMain
   HINSTANCE hInstance = 0;
@@ -463,7 +482,12 @@ int __cdecl main ()
 
   int argc = 0;
   TCHAR **argv = NULL;
+#ifdef _WIN32
   GetCommandLineArgs (argc, argv);
+#else
+  argc = nArgc;
+  argv = pArgv;
+#endif
 
   // temp
   int nCmdCountStart = 1;

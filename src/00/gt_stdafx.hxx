@@ -44,9 +44,14 @@ MSVC++ 5.0  _MSC_VER == 1100
 #if (defined _MSC_VER)
 #include <crtdbg.h>
 #endif
+#ifdef _WIN32
 #include <windows.h>
 #include <tchar.h>
 #include <malloc.h>
+#else
+// POSIX (e.g. macOS): replacements for the used parts of windows.h and tchar.h
+#include "gt_posix.hxx"
+#endif
 
 #if (defined _MSC_VER)
 #pragma warning (disable:4201)  // nonstandard extension used: nameless struct/union
@@ -58,9 +63,15 @@ MSVC++ 5.0  _MSC_VER == 1100
 #pragma warning (disable:4800)  // 'type' : forcing value to bool 'true' or 'false' (performance warning)
 #endif
 
+#ifdef _WIN32
 #define DLL_API __cdecl
 #define GT_CALL __cdecl
 #define GT_CDECL __cdecl
+#else
+#define DLL_API /**/
+#define GT_CALL /**/
+#define GT_CDECL /**/
+#endif
 
 #ifdef __cplusplus
 #define START_EXTERN_C   extern "C" {
@@ -86,10 +97,18 @@ typedef char             gtint8;
 typedef unsigned char    gtuint8;
 typedef short            gtint16;
 typedef unsigned short   gtuint16;
+#ifdef _WIN32
 typedef long             gtint32;
 typedef unsigned long    gtuint32;
 typedef __int64          gtint64;
 typedef unsigned __int64 gtuint64;
+#else
+// long is 64 bit on LP64 systems
+typedef int                gtint32;
+typedef unsigned int       gtuint32;
+typedef long long          gtint64;
+typedef unsigned long long gtuint64;
+#endif
 
 // the compile time assertion to use
 #define GT_COMPILER_ASSERT(x)       typedef char _compile_time_assert_t [(x) ? 1 : -1]
@@ -116,7 +135,13 @@ typedef std::basic_string<TCHAR> pstring;
 
 // use std namespace
 using std::string;
+#ifdef _WIN32
 using std::wstring;
+#define GT_WSTR(x)  L ## x
+#else
+// UTF-16 string, see gt_posix.hxx
+typedef gtwstring wstring;
+#endif
 
 // global array size macro
 #define GT_ARRAY_SIZE(x)                   (sizeof (x) / sizeof (x[0]))

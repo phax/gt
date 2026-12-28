@@ -333,9 +333,9 @@ bool GT_CALL FileBuffer::GetFixedSizeWString
 
   // read as single-byte string and assign (with conversion)
   // _alloca: allcoate on stack -> no need to delete
-  wchar_t* sTemp = (wchar_t*) _alloca ((nStringLen + 1) * sizeof (wchar_t));
+  WCHAR* sTemp = (WCHAR*) _alloca ((nStringLen + 1) * sizeof (WCHAR));
   sTemp[nStringLen] = 0;
-  bReturn = GetBuffer (nIndex, sTemp, nStringLen * sizeof (wchar_t));
+  bReturn = GetBuffer (nIndex, sTemp, nStringLen * sizeof (WCHAR));
 
   if (bReturn)
     sTarget.assign (sTemp, nStringLen);
@@ -375,9 +375,9 @@ bool GT_CALL FileBuffer::GetFixedSizeWStringBigEndian
 
   // read as single-byte string and assign (with conversion)
   // _alloca: allcoate on stack -> no need to delete
-  wchar_t* sTemp = (wchar_t*) _alloca ((nStringLen + 1) * sizeof (wchar_t));
+  WCHAR* sTemp = (WCHAR*) _alloca ((nStringLen + 1) * sizeof (WCHAR));
   sTemp[nStringLen] = 0;
-  bReturn = GetBuffer (nIndex, sTemp, nStringLen * sizeof (wchar_t));
+  bReturn = GetBuffer (nIndex, sTemp, nStringLen * sizeof (WCHAR));
 
   if (bReturn)
   {

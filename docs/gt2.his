@@ -12,6 +12,11 @@
 
 
 GT 0.37  
+         29.12.2026   >< Added compile time support for macOS (and other POSIX systems) with clang: src/makefile.macos
+                      >< POSIX: commandline switches start with "-" only, because "/" starts an absolute path
+                      >< POSIX: output is UTF-8; colours are ANSI escape sequences and only used on a terminal
+                      >< Fixed a stack buffer overflow in the IMP archive lister on invalid name lengths
+                      >< Fixed gtprf.pl macro parsing for files with LF line endings
          12.02.2017   >< PE EXE Machine Types extended
                       >< PE DLL Characteristics extended
          10.02.2017   >< Added detection of Visual C++ 2012 (debug; EXE)

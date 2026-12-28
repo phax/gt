@@ -41,6 +41,9 @@ protected:
   file_t   m_nDynamicMapPos;  //!< the current position of the dynamic mapping
   DWORD    m_nDynamicMapSize; //!< the current size of the dynamic mapping
   file_t   m_nParentMapPos;   //!< the current position of the dynamic mapping of the parent
+#ifndef _WIN32
+  int      m_nFD;             //!< POSIX file descriptor (the complete file is mapped, no dynamic mapping)
+#endif
 
 private:
   //! open the file

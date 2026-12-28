@@ -177,7 +177,7 @@ static gtuint16 _extractResString (      gtuint8* pData,
     // Example: Odbcstf.dll
     // nStrValueLength == 23; Text is "Microsoft Corporation" \x00 \x62
     nRealLength = 0;
-    while (*((wchar_t*) (pData + (nRealLength * 2))) != 0 && nRealLength < nSpecifiedValueLength)
+    while (*((WCHAR*) (pData + (nRealLength * 2))) != 0 && nRealLength < nSpecifiedValueLength)
       ++nRealLength;
 
     // Add the trailing '\0' if found!
@@ -190,7 +190,7 @@ static gtuint16 _extractResString (      gtuint8* pData,
     nRealLength = nSpecifiedValueLength;
 
     // Ensure that last char is a '\0'
-    while (nRealLength > 0 && *(((wchar_t*) pData) + nRealLength - 1) != 0)
+    while (nRealLength > 0 && *(((WCHAR*) pData) + nRealLength - 1) != 0)
       --nRealLength;
 
     ASSERT (nRealLength > 0 || nSpecifiedValueLength == nRealLength);
@@ -201,7 +201,7 @@ static gtuint16 _extractResString (      gtuint8* pData,
     out_error_format (_T ("[dbg] String item length mismatch: %02Xh - %02Xh\n"), nRealLength, nSpecifiedValueLength);
 
   // assign text
-  str_assign (dst, (wchar_t*) pData, nRealLength);
+  str_assign (dst, (WCHAR*) pData, nRealLength);
 
   // remove trailing zeroes and spaces from the string
   size_t nLen = dst.length ();
@@ -273,8 +273,8 @@ public:
     ASSERT (m_nType == RES_TYPE_BYTES || m_nType == RES_TYPE_STRING);
 
     // read name (0-terminated)
-    str_assign (m_sName, (wchar_t*) (pData + nResIndex));
-    nResIndex += (m_sName.length () + 1) * sizeof (wchar_t);
+    str_assign (m_sName, (WCHAR*) (pData + nResIndex));
+    nResIndex += (m_sName.length () + 1) * sizeof (WCHAR);
 
     /* Contains as many zero words as necessary to align the
         Children member on a 32-bit boundary.
@@ -333,14 +333,14 @@ void GT_CALL EXE_PE_ResourceAnalyzer::_ListVersionInfo
   /* Contains the Unicode string "VS_VERSION_INFO".
      [ph]: including the trailing \0
    */
-  if (wcscmp ((wchar_t*) (pData + 6), L"VS_VERSION_INFO") != 0)
+  if (wcscmp ((WCHAR*) (pData + 6), GT_WSTR ("VS_VERSION_INFO")) != 0)
   {
     out_error_append (rc (HRC_EXELIB_PE_RES_VERSION_NO_VS_VERSION_INFO));
   }
   else
   {
     // 6 static bytes and the length of the "VS_VERSION_INFO\0" Unicode string
-    size_t nResIndex = 6 + ((15 + 1) * sizeof (wchar_t));
+    size_t nResIndex = 6 + ((15 + 1) * sizeof (WCHAR));
 
     /* Contains as many zero words as necessary to align the Value
         member on a 32-bit boundary.
@@ -451,8 +451,8 @@ if (1) {
           ASSERT (nItemType == RES_TYPE_BYTES || nItemType == RES_TYPE_STRING);
 
           // read item key
-          str_assign (sKey, (wchar_t*) (pData + nResIndex));
-          nResIndex += (sKey.length () + 1) * sizeof (wchar_t);
+          str_assign (sKey, (WCHAR*) (pData + nResIndex));
+          nResIndex += (sKey.length () + 1) * sizeof (WCHAR);
 
           // align index
           ALIGN_RESINDEX
@@ -598,7 +598,7 @@ if (1) {
               identifiers see.
              [ph] Contains a trailing '\0'
            */
-          str_assign (sLanguageID, (wchar_t*) (pData + nResIndex), 8);
+          str_assign (sLanguageID, (WCHAR*) (pData + nResIndex), 8);
           nResIndex += (8 + 1) * 2;
 
           // get name from codes
@@ -687,7 +687,7 @@ if (1) {
               /* The key specifies an arbitrary Unicode string.
                  May be any string but 0-terminated.
                */
-              str_assign (sKey, (wchar_t*) (pData + nResIndex));
+              str_assign (sKey, (WCHAR*) (pData + nResIndex));
               nResIndex += (sKey.length () + 1) * 2;
 
               /* Contains as many zero words as necessary to align the
@@ -769,7 +769,7 @@ if (1) {
           ASSERT (nItemType == RES_TYPE_BYTES || nItemType == RES_TYPE_STRING);
 
           // read item key
-          str_assign (sKey, (wchar_t*) (pData + nResIndex));
+          str_assign (sKey, (WCHAR*) (pData + nResIndex));
           nResIndex += (sKey.length () + 1) * 2;
 
           // align index

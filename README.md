@@ -47,6 +47,22 @@ This application is designed to be compiled and run on Windows only.
     * Download from https://developer.microsoft.com/en-us/windows/downloads/windows-10-sdk
   * The output is in the folder `target\14`
 
+## Compiling on macOS (and other POSIX systems)
+Requires the Xcode command line tools (`clang++`, `make`) and `perl`.
+  * Compile on the commandline in the folder `src` with `make -f makefile.macos`
+    * `GT_DEBUG=0` creates an optimised build
+    * `make -f makefile.macos clean` removes the build output
+  * The output is in the folder `target/macos/bind` (debug) or `target/macos/bin` (`GT_DEBUG=0`)
+  * The tools `gt2`, `gt_test` and `geew` are each linked into one executable - there are no shared libraries
+  * Differences to Windows:
+    * Commandline switches start with `-` only (e.g. `gt2 '*' -s`), because `/` starts an absolute path.
+      Quote file masks, so that the shell does not expand them.
+    * The output is UTF-8.
+      Colours are ANSI escape sequences, used only if stdout is a terminal and `NO_COLOR` is not set.
+    * The configuration file is read from the home directory and from the directory of the executable.
+    * `-alldrives` and `-allfixed` scan the file system root `/`; `-allnetwork` finds nothing.
+    * There are no message boxes; errors are always written to the output.
+
 ## Create an installer
 
 All resources necessary to create an installer are in the directory `install`.

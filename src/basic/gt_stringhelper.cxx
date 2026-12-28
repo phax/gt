@@ -25,10 +25,16 @@ GT_IMPL_BASIC (void) str_convert
 {
   if (nSrcLen > 0)
   {
+#ifdef _WIN32
     // convert ANSI to Unicode
     VERIFY (::MultiByteToWideChar (CP_ACP, 0,
                                    pSrc, int (nSrcLen),
                                    pDst, int (nSrcLen)) != 0);
+#else
+    // convert ISO-8859-1 to UTF-16
+    for (size_t i = 0; i < nSrcLen; ++i)
+      pDst[i] = WCHAR ((unsigned char) pSrc[i]);
+#endif
   }
 }
 
@@ -41,11 +47,17 @@ GT_IMPL_BASIC (void) str_convert
 {
   if (nSrcLen > 0)
   {
+#ifdef _WIN32
     // convert Unicode to ANSI
     VERIFY (::WideCharToMultiByte (CP_ACP, 0,
                                    pSrc, int (nSrcLen),
                                    pDst, int (nSrcLen),
                                    NULL, NULL) != 0);
+#else
+    // convert UTF-16 to ISO-8859-1 (same length)
+    for (size_t i = 0; i < nSrcLen; ++i)
+      pDst[i] = pSrc[i] < 0x100 ? char (pSrc[i]) : '?';
+#endif
   }
 }
 
@@ -55,7 +67,7 @@ namespace Internal {
 static LPWSTR __a2w (LPCSTR pStr, const size_t nSrcLen)
 //--------------------------------------------------------------------
 {
-  LPWSTR pw = new wchar_t[nSrcLen + 1];
+  LPWSTR pw = new WCHAR[nSrcLen + 1];
   pw[nSrcLen] = 0;
   str_convert (pStr, pw, nSrcLen);
   return pw;
@@ -70,6 +82,54 @@ static LPSTR __w2a (LPCWSTR pStr, const size_t nSrcLen)
   str_convert (pStr, pw, nSrcLen);
   return pw;
 }
+
+#ifndef _WIN32
+//--------------------------------------------------------------------
+static void __w2utf8 (LPCWSTR pSrc, const size_t nSrcLen, string& sDst)
+//--------------------------------------------------------------------
+{
+  sDst.erase ();
+  for (size_t i = 0; i < nSrcLen; ++i)
+  {
+    gtuint32 c = pSrc[i];
+    if (c >= 0xD800 && c < 0xDC00 && i + 1 < nSrcLen && pSrc[i + 1] >= 0xDC00 && pSrc[i + 1] < 0xE000)
+    {
+      // surrogate pair
+      c = 0x10000 + ((c - 0xD800) << 10) + (pSrc[i + 1] - 0xDC00);
+      ++i;
+    }
+    else
+    if (c >= 0xD800 && c < 0xE000)
+    {
+      // unpaired surrogate
+      c = 0xFFFD;
+    }
+
+    if (c < 0x80)
+      sDst += char (c);
+    else
+    if (c < 0x800)
+    {
+      sDst += char (0xC0 | (c >> 6));
+      sDst += char (0x80 | (c & 0x3F));
+    }
+    else
+    if (c < 0x10000)
+    {
+      sDst += char (0xE0 | (c >> 12));
+      sDst += char (0x80 | ((c >> 6) & 0x3F));
+      sDst += char (0x80 | (c & 0x3F));
+    }
+    else
+    {
+      sDst += char (0xF0 | (c >> 18));
+      sDst += char (0x80 | ((c >> 12) & 0x3F));
+      sDst += char (0x80 | ((c >> 6) & 0x3F));
+      sDst += char (0x80 | (c & 0x3F));
+    }
+  }
+}
+#endif
 
 }  // namespace Internal
 
@@ -132,9 +192,15 @@ GT_IMPL_BASIC (void) str_append
   if (nSrcLen == size_t (-1))
     nSrcLen = (int) wcslen (pSrc);
 
+#ifdef _WIN32
   LPSTR pBuf = Internal::__w2a (pSrc, nSrcLen);
   sDst.append (pBuf, nSrcLen);
   delete [] pBuf;
+#else
+  string sUTF8;
+  Internal::__w2utf8 (pSrc, nSrcLen, sUTF8);
+  sDst.append (sUTF8);
+#endif
 }
 
 /*! assign char* to wstring
@@ -196,9 +262,13 @@ GT_IMPL_BASIC (void) str_assign
   if (nSrcLen == size_t (-1))
     nSrcLen = (int) wcslen (pSrc);
 
+#ifdef _WIN32
   LPSTR pBuf = Internal::__w2a (pSrc, nSrcLen);
   sDst.assign (pBuf, nSrcLen);
   delete [] pBuf;
+#else
+  Internal::__w2utf8 (pSrc, nSrcLen, sDst);
+#endif
 }
 //--------------------------------------------------------------------
 GT_IMPL_BASIC (void) str_assign
@@ -219,9 +289,13 @@ GT_IMPL_BASIC (void) str_assign
 //--------------------------------------------------------------------
 {
   const int nSrcLen = (int) sSrc.length ();
+#ifdef _WIN32
   LPSTR pBuf = Internal::__w2a (sSrc.c_str (), nSrcLen);
   sDst.assign (pBuf, nSrcLen);
   delete [] pBuf;
+#else
+  Internal::__w2utf8 (sSrc.c_str (), nSrcLen, sDst);
+#endif
 }
 
 //--------------------------------------------------------------------
@@ -475,7 +549,7 @@ GT_IMPL_BASIC (gtuint8) hexchar_to_gtuint8 (const char c)
 }
 
 //--------------------------------------------------------------------
-GT_IMPL_BASIC (gtuint8) hexchar_to_gtuint8 (const wchar_t c)
+GT_IMPL_BASIC (gtuint8) hexchar_to_gtuint8 (const WCHAR c)
 //--------------------------------------------------------------------
 {
   switch (c)
@@ -571,11 +645,19 @@ GT_IMPL_BASIC (gtint32) str_hex_to_gtint32 (LPCWSTR p)
   return ret;
 }
 
-#ifdef __GNUC__
-// #f# HACK alert
+#ifndef _MSC_VER
+/*! Get the length of the formatted string.
+    Works on a copy of args, so that the caller may use args again.
+ */
+//--------------------------------------------------------------------
 GT_IMPL_BASIC (int) _vsctprintf (LPCTSTR pFmt, va_list args)
+//--------------------------------------------------------------------
 {
-  return _tcslen (pFmt) * 4;
+  va_list aArgsCopy;
+  va_copy (aArgsCopy, args);
+  const int ret = _vsntprintf (NULL, 0, pFmt, aArgsCopy);
+  va_end (aArgsCopy);
+  return ret;
 }
 #endif
 

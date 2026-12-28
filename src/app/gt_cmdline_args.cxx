@@ -1,3 +1,6 @@
+// Windows only: on POSIX main gets argc/argv directly
+#ifdef _WIN32
+
 namespace GT {
 
 #define QUOTE_CHAR  _T ('"')
@@ -194,3 +197,5 @@ void GT_CALL GetCommandLineArgs (int &argc, TCHAR **&argv)
 }
 
 }  // namespace
+
+#endif

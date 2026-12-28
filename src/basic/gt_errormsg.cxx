@@ -4,7 +4,12 @@
 
 namespace GT {
 
+#ifdef _WIN32
 static bool g_bShowMsgBox = true;
+#else
+// there is no message box
+static bool g_bShowMsgBox = false;
+#endif
 
 //--------------------------------------------------------------------
 GT_IMPL_BASIC (void) EnableInlineErrorMessages
@@ -41,6 +46,7 @@ GT_IMPL_BASIC (void) ShowErrorMessage (LPCTSTR sFormat, ...)
   // fill buffer
   _vstprintf (pBuffer, sFormat, args);
 
+#ifdef _WIN32
   if (g_bShowMsgBox)
   {
     // append debug info
@@ -58,6 +64,7 @@ GT_IMPL_BASIC (void) ShowErrorMessage (LPCTSTR sFormat, ...)
     }
   }
   else
+#endif
   {
     // append newline manually!
     _tcscat (pBuffer, _T ("\n"));
@@ -66,6 +73,34 @@ GT_IMPL_BASIC (void) ShowErrorMessage (LPCTSTR sFormat, ...)
     out_error_append (pBuffer);
   }
 }
+
+#ifndef _WIN32
+
+/*! On POSIX systems nMessageID is an errno value.
+ */
+//--------------------------------------------------------------------
+GT_IMPL_BASIC (void) ShowWin32Error
+                                        (DWORD   nMessageID,
+                                         LPCTSTR sUserMessage)
+//--------------------------------------------------------------------
+{
+  LPTSTR sText = NULL;
+
+  ASSERT (nMessageID != 0);
+
+  if (sUserMessage && *sUserMessage)
+    sText = (LPTSTR) sUserMessage;
+  else
+    VERIFY (GetStringResBuf (HRC_WIN32_ERROR, &sText) > 0);
+
+  ShowErrorMessage (_T ("%s (%u):\n")
+                    _T ("%s\n"),
+                    sText,
+                    nMessageID,
+                    strerror (int (nMessageID)));
+}
+
+#else
 
 //--------------------------------------------------------------------
 GT_IMPL_BASIC (void) ShowWin32Error
@@ -112,5 +147,7 @@ GT_IMPL_BASIC (void) ShowWin32Error
   // free again
   LocalFree (lpMsgBuf);
 }
+
+#endif
 
 }  // namespace GT

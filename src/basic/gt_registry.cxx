@@ -2,6 +2,40 @@
 
 namespace GT {
 
+#ifndef _WIN32
+
+// there is no registry on POSIX systems
+
+//--------------------------------------------------------------------
+bool Registry::GetCurrentUserString
+                                        (LPCTSTR /* sRegistryPath */,
+                                         LPCTSTR /* sRegistryValue */,
+                                         LONG    nBufferLen,
+                                         LPTSTR  sBuffer)
+//--------------------------------------------------------------------
+{
+  ASSERT (nBufferLen > 0);
+  ASSERT (sBuffer);
+  *sBuffer = 0;
+  return false;
+}
+
+//--------------------------------------------------------------------
+bool Registry::GetClassesRootString
+                                        (LPCTSTR /* sRegistryPath */,
+                                         LPCTSTR /* sRegistryValue */,
+                                         LONG    nBufferLen,
+                                         LPTSTR  sBuffer)
+//--------------------------------------------------------------------
+{
+  ASSERT (nBufferLen > 0);
+  ASSERT (sBuffer);
+  *sBuffer = 0;
+  return false;
+}
+
+#else
+
 namespace Internal {
 
 //--------------------------------------------------------------------
@@ -89,5 +123,7 @@ bool Registry::GetClassesRootString
                                        nBufferLen,
                                        sBuffer);
 }
+
+#endif
 
 }  // namespace  GT

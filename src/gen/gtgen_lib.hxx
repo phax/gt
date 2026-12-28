@@ -108,7 +108,7 @@ MAKE_DISPLAY (LIB)
       str_assign (sConvName, sName);
 
       // write offset, name and size
-      aTable.AddInt (0, m_pBuffer->GetActFilePos () - sizeof (LIB_Header));
+      aTable.AddInt (0, m_pBuffer->GetActFilePos () - file_t (sizeof (LIB_Header)));
       aTable.AddInt (1, file_t (nSize));
       aTable.AddStr (2, sConvName);
 

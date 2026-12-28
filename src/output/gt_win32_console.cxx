@@ -4,6 +4,459 @@
 #include "gt_errormsg.hxx"
 #include "gt_utils.hxx"
 
+#ifndef _WIN32
+
+/*
+  POSIX implementation: colours are ANSI escape sequences and are only used if stdout is a terminal.
+  The console title is not changed.
+ */
+
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#include <termios.h>
+#include <unistd.h>
+
+namespace GT {
+
+// m_aOriginalAttributes: 1 if a colour was set and needs to be reset
+const WORD COLOR_CHANGED = 1;
+
+// Unicode code points of the Windows-1252 characters 0x80-0x9F (0 = undefined)
+static const gtuint16 CP1252_80_9F[32] =
+{
+  0x20AC, 0,      0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,
+  0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0,      0x017D, 0,
+  0,      0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+  0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0,      0x017E, 0x0178
+};
+
+//! length of the valid UTF-8 sequence at p (max. nLen bytes) or 0 if it is invalid
+//--------------------------------------------------------------------
+static size_t _GetUTF8SequenceLength (const unsigned char* p, const size_t nLen)
+//--------------------------------------------------------------------
+{
+  size_t nSeqLen;
+  gtuint32 nMin;
+  if (p[0] >= 0xC2 && p[0] <= 0xDF)
+  {
+    nSeqLen = 2;
+    nMin = 0x80;
+  }
+  else
+  if (p[0] >= 0xE0 && p[0] <= 0xEF)
+  {
+    nSeqLen = 3;
+    nMin = 0x800;
+  }
+  else
+  if (p[0] >= 0xF0 && p[0] <= 0xF4)
+  {
+    nSeqLen = 4;
+    nMin = 0x10000;
+  }
+  else
+    return 0;
+
+  if (nSeqLen > nLen)
+    return 0;
+
+  gtuint32 c = p[0] & (0x7F >> nSeqLen);
+  for (size_t i = 1; i < nSeqLen; ++i)
+  {
+    if ((p[i] & 0xC0) != 0x80)
+      return 0;
+    c = (c << 6) | (p[i] & 0x3F);
+  }
+
+  // no overlong encodings, no surrogates, max. U+10FFFF
+  if (c < nMin || (c >= 0xD800 && c < 0xE000) || c > 0x10FFFF)
+    return 0;
+  return nSeqLen;
+}
+
+/*! Ensure the output is valid UTF-8: the source code and the scanned files contain
+    ISO-8859-1/Windows-1252 strings, so every byte that is not part of a valid UTF-8
+    sequence is converted from Windows-1252.
+ */
+//--------------------------------------------------------------------
+static void _MakeValidUTF8 (LPCSTR pStr, const size_t nLen, string& sDst)
+//--------------------------------------------------------------------
+{
+  sDst.erase ();
+  const unsigned char* p = (const unsigned char*) pStr;
+  size_t i = 0;
+  while (i < nLen)
+  {
+    if (p[i] < 0x80)
+    {
+      sDst += char (p[i]);
+      ++i;
+      continue;
+    }
+
+    const size_t nSeqLen = _GetUTF8SequenceLength (p + i, nLen - i);
+    if (nSeqLen > 0)
+    {
+      sDst.append (pStr + i, nSeqLen);
+      i += nSeqLen;
+      continue;
+    }
+
+    gtuint32 c = p[i];
+    if (c < 0xA0)
+      c = CP1252_80_9F[c - 0x80] ? CP1252_80_9F[c - 0x80] : 0xFFFD;
+    if (c < 0x800)
+    {
+      sDst += char (0xC0 | (c >> 6));
+      sDst += char (0x80 | (c & 0x3F));
+    }
+    else
+    {
+      sDst += char (0xE0 | (c >> 12));
+      sDst += char (0x80 | ((c >> 6) & 0x3F));
+      sDst += char (0x80 | (c & 0x3F));
+    }
+    ++i;
+  }
+}
+
+//--------------------------------------------------------------------
+void WindowsConsole::_Init ()
+//--------------------------------------------------------------------
+{
+  if (!(m_nFlags & WC_INITED))
+  {
+    m_hStdout = NULL;
+    m_hStdin = NULL;
+    m_hStderr = NULL;
+    m_aOriginalAttributes = 0;
+
+    // colours only on a real terminal, see https://no-color.org/
+    const char* pTerm = getenv ("TERM");
+    if (!::isatty (STDOUT_FILENO) ||
+        getenv ("NO_COLOR") != NULL ||
+        (pTerm != NULL && strcmp (pTerm, "dumb") == 0))
+    {
+      m_nFlags |= WC_REDIR_STDOUT;
+    }
+
+    if (!::isatty (STDERR_FILENO))
+      m_nFlags |= WC_REDIR_STDERR;
+
+    // inited!
+    m_nFlags |= WC_INITED;
+  }
+}
+
+/*! Wait until any key is pressed!
+ */
+//--------------------------------------------------------------------
+void WindowsConsole::_WaitForKeyPress ()
+//--------------------------------------------------------------------
+{
+  // read from the terminal, even if stdin is redirected
+  const int nFD = ::open ("/dev/tty", O_RDONLY);
+  if (nFD < 0)
+    return;
+
+  // Switch to raw mode (no line input, no echo input)
+  struct termios aOld, aRaw;
+  if (::tcgetattr (nFD, &aOld) == 0)
+  {
+    aRaw = aOld;
+    aRaw.c_lflag &= ~(ICANON | ECHO);
+    aRaw.c_cc[VMIN] = 1;
+    aRaw.c_cc[VTIME] = 0;
+    ::tcsetattr (nFD, TCSANOW, &aRaw);
+
+    char c;
+    (void) ::read (nFD, &c, 1);
+
+    // Restore previous terminal mode.
+    ::tcsetattr (nFD, TCSANOW, &aOld);
+  }
+  ::close (nFD);
+}
+
+//--------------------------------------------------------------------
+WindowsConsole::WindowsConsole ()
+//--------------------------------------------------------------------
+  : m_nFlags            (0),
+    m_hStdout           (NULL),
+    m_hStdin            (NULL),
+    m_hStderr           (NULL),
+    m_aOriginalAttributes (0),
+    m_nCurLineNum       (0),
+    m_nPauserAfterLines (NO_PAUSE),
+    m_bPrintLineNumbers (false)
+{}
+
+//--------------------------------------------------------------------
+WindowsConsole::~WindowsConsole ()
+//--------------------------------------------------------------------
+{
+  // restore original attributes
+  RestoreOriginalColor ();
+
+  // shall we wait for a key?
+  if (CmdlineParam_GetBool (GT_FLAG_WAITFORKEY))
+  {
+    out_status (rc (HRC_APP_PRESS_ANY_KEY));
+    out_append (rc (HRC_APP_PRESS_ANY_KEY));  // print text
+    out_flush ();                             // otherwise the text wont be visible!!
+    _WaitForKeyPress ();                      // wait for a key
+    out_append (_T ("\n"));                   // end line
+  }
+
+  fflush (stdout);
+}
+
+//--------------------------------------------------------------------
+void WindowsConsole::SetPauseAfterXLines
+                                        (const gtint32 nPauserAfterLines)
+//--------------------------------------------------------------------
+{
+  if (nPauserAfterLines > 0)
+    m_nPauserAfterLines = gtuint32 (nPauserAfterLines);
+}
+
+//--------------------------------------------------------------------
+void WindowsConsole::EnablePrintLineNumbers
+                                        (const bool bEnable)
+//--------------------------------------------------------------------
+{
+  m_bPrintLineNumbers = bEnable;
+}
+
+//--------------------------------------------------------------------
+void WindowsConsole::SetTextColor
+                                        (const EColor eColor)
+//--------------------------------------------------------------------
+{
+  _Init ();
+
+  // if stdout is redirected do nothing
+  if (m_nFlags & WC_REDIR_STDOUT)
+    return;
+
+  // The EColor values are the Windows console colours: bit 0 = blue, bit 1 = green, bit 2 = red, bit 3 = intensity
+  int nColor = int (eColor);
+  if (nColor < 0 || nColor >= int (GT_COLOR_INVALID))
+  {
+    ASSERT (0);
+    nColor = GT_COLOR_LIGHTGRAY;
+  }
+
+  const int nANSI = ((nColor & 4) ? 1 : 0) + ((nColor & 2) ? 2 : 0) + ((nColor & 1) ? 4 : 0);
+  char sBuf[16];
+  const int nLen = snprintf (sBuf, sizeof (sBuf), "\033[%dm", ((nColor & 8) ? 90 : 30) + nANSI);
+  _WriteToStdout (sBuf, size_t (nLen));
+  m_aOriginalAttributes = COLOR_CHANGED;
+}
+
+//--------------------------------------------------------------------
+void WindowsConsole::RestoreOriginalColor ()
+//--------------------------------------------------------------------
+{
+  _Init ();
+
+  if (m_aOriginalAttributes == COLOR_CHANGED)
+  {
+    _WriteToStdout ("\033[0m", 4);
+    m_aOriginalAttributes = 0;
+  }
+}
+
+//--------------------------------------------------------------------
+void WindowsConsole::SetTitle
+                                        (LPCTSTR sTitle)
+//--------------------------------------------------------------------
+{
+  ASSERT (sTitle);
+
+  // the title of a terminal cannot be restored - leave it unchanged
+  (void) sTitle;
+}
+
+//--------------------------------------------------------------------
+void WindowsConsole::_WriteToStdout
+                                        (      LPCSTR pStr,
+                                         const size_t nLen)
+//--------------------------------------------------------------------
+{
+  if (fwrite (pStr, 1, nLen, stdout) != nLen)
+    FatalAppExit (0xdead, _T ("Not all bytes could be written to stdout"));
+}
+
+//--------------------------------------------------------------------
+void WindowsConsole::_StartNewLine ()
+//--------------------------------------------------------------------
+{
+  char sBuf[64];
+
+  // wait for a keypress?
+  // Not at the first call!
+  if (m_nPauserAfterLines != NO_PAUSE &&
+      m_nCurLineNum > 0 &&
+      !(m_nCurLineNum % m_nPauserAfterLines))
+  {
+    fflush (stdout);
+    _WaitForKeyPress ();
+  }
+
+  // inc line counter
+  ++m_nCurLineNum;
+
+  // global flag to disable this nifty feature :)
+  if (m_bPrintLineNumbers)
+  {
+    int nBufLen = snprintf (sBuf, sizeof (sBuf), "%u: ", unsigned (m_nCurLineNum));
+    _WriteToStdout (sBuf, size_t (nBufLen));
+  }
+}
+
+/*! This is the last encapsulation for the writing process.
+ */
+//--------------------------------------------------------------------
+void WindowsConsole::_DoWrite
+                                        (      LPCSTR pStr,
+                                         const size_t nLen)
+//--------------------------------------------------------------------
+{
+  if (m_bPrintLineNumbers || m_nPauserAfterLines != NO_PAUSE)
+  {
+    LPCSTR pStart = pStr, p = pStr;
+
+    // very first line???
+    if (m_nCurLineNum == 0)
+      _StartNewLine ();
+
+    // scan for '\n' chars
+    for (size_t i = 0; i < nLen; ++i, ++p)
+      if (*p == '\n')
+      {
+        // +1 to print the newline char too
+        _WriteToStdout (pStart, (p + 1) - pStart);
+        _StartNewLine ();
+        // remember new line beginning
+        pStart = p + 1;
+      }
+
+    // write end of current line
+    if (p > pStart)
+      _WriteToStdout (pStart, p - pStart);
+  }
+  else
+  {
+    // just write content to file
+    _WriteToStdout (pStr, nLen);
+  }
+}
+
+//--------------------------------------------------------------------
+void WindowsConsole::_WritePortion
+                                        (      LPCTSTR pStr,
+                                         const size_t  nLen,
+                                               LPSTR   /* pConvBuf */)
+//--------------------------------------------------------------------
+{
+  ASSERT (nLen > 0);
+
+  // only the bytes that are no valid UTF-8 need a conversion
+  bool bAllValid = true;
+  for (size_t i = 0; i < nLen; ++i)
+    if ((unsigned char) pStr[i] >= 0x80)
+    {
+      bAllValid = false;
+      break;
+    }
+
+  if (bAllValid)
+    _DoWrite (pStr, nLen);
+  else
+  {
+    string sUTF8;
+    _MakeValidUTF8 (pStr, nLen, sUTF8);
+    _DoWrite (sUTF8.c_str (), sUTF8.length ());
+  }
+}
+
+/*! This is the public function to be called.
+ */
+//--------------------------------------------------------------------
+void WindowsConsole::DisplayText (LPCTSTR sText, size_t nLen)
+//--------------------------------------------------------------------
+{
+  // if not inited...
+  _Init ();
+
+  if (nLen > 0)
+    _WritePortion (sText, nLen, NULL);
+}
+
+//--------------------------------------------------------------------
+static void _GetWindowSize (struct winsize& aWS)
+//--------------------------------------------------------------------
+{
+  if (::ioctl (STDOUT_FILENO, TIOCGWINSZ, &aWS) != 0 || aWS.ws_col == 0 || aWS.ws_row == 0)
+  {
+    aWS.ws_col = 80;
+    aWS.ws_row = 25;
+  }
+}
+
+//--------------------------------------------------------------------
+long WindowsConsole::GetBufferWidth () const
+//--------------------------------------------------------------------
+{
+  struct winsize aWS;
+  _GetWindowSize (aWS);
+  return aWS.ws_col;
+}
+
+//--------------------------------------------------------------------
+long WindowsConsole::GetBufferHeight () const
+//--------------------------------------------------------------------
+{
+  struct winsize aWS;
+  _GetWindowSize (aWS);
+  return aWS.ws_row;
+}
+
+//--------------------------------------------------------------------
+long WindowsConsole::GetVisibleX () const
+//--------------------------------------------------------------------
+{
+  return 0;
+}
+
+//--------------------------------------------------------------------
+long WindowsConsole::GetVisibleY () const
+//--------------------------------------------------------------------
+{
+  return 0;
+}
+
+//--------------------------------------------------------------------
+long WindowsConsole::GetVisibleWidth () const
+//--------------------------------------------------------------------
+{
+  // like Windows: Right - Left
+  return GetBufferWidth () - 1;
+}
+
+//--------------------------------------------------------------------
+long WindowsConsole::GetVisibleHeight () const
+//--------------------------------------------------------------------
+{
+  // like Windows: Bottom - Top
+  return GetBufferHeight () - 1;
+}
+
+}  // namespace
+
+#else
+
 #ifdef GT_DYNAMIC_CONSOLE
 #include <io.h>
 #include <fcntl.h>
@@ -544,3 +997,5 @@ long WindowsConsole::GetVisibleHeight () const
 }
 
 }  // namespace
+
+#endif

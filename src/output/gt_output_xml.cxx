@@ -235,8 +235,13 @@ void GT_CALL out_xml_init (Output_Settings *pSettings)
     g_pWinConsole = new WindowsConsole;
 
     // open default tags
+#ifdef _WIN32
     __display (_T ("<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n")
                _T ("<gt version=\"0.37\">\n"));
+#else
+    __display (_T ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+               _T ("<gt version=\"0.37\">\n"));
+#endif
   }
 
   if (pSettings->m_nFlagUsage & GT_OUTPUT_SETTINGS_USE_LISTMODE)

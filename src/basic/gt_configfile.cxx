@@ -6,6 +6,15 @@
 #include "gt_cmdline_params.hxx"
 #include "gt_utils.hxx"       // _max
 
+#ifndef _WIN32
+#include <climits>
+#include <cstdlib>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+#endif
+
 namespace GT {
 
 //--------------------------------------------------------------------
@@ -52,6 +61,60 @@ static void _GetPathOfModule
   }
 }
 
+#ifndef _WIN32
+
+/*! The profile path on POSIX is the home directory.
+ */
+//--------------------------------------------------------------------
+static void _GetProfilePath (TCHAR *pPath)
+//--------------------------------------------------------------------
+{
+  *pPath = 0;
+  LPCTSTR pHome = getenv ("HOME");
+  if (pHome && *pHome && _tcslen (pHome) < 500)
+  {
+    _tcscpy (pPath, pHome);
+    if (pPath[_tcslen (pPath) - 1] != _T ('/'))
+      _tcscat (pPath, _T ("/"));
+  }
+}
+
+//--------------------------------------------------------------------
+static void _GetEXEPath (LPTSTR pPath)
+//--------------------------------------------------------------------
+{
+  // get the fully qualified path to the executable
+  TCHAR sModule[1024];
+  int nLen = 0;
+#ifdef __APPLE__
+  uint32_t nSize = GT_ARRAY_SIZE (sModule);
+  if (_NSGetExecutablePath (sModule, &nSize) == 0)
+  {
+    TCHAR sReal[PATH_MAX];
+    if (realpath (sModule, sReal) && _tcslen (sReal) < GT_ARRAY_SIZE (sModule))
+      _tcscpy (sModule, sReal);
+    nLen = int (_tcslen (sModule));
+  }
+#else
+  const ssize_t nRead = readlink ("/proc/self/exe", sModule, GT_ARRAY_SIZE (sModule) - 1);
+  if (nRead > 0)
+  {
+    sModule[nRead] = 0;
+    nLen = int (nRead);
+  }
+#endif
+  if (nLen == 0)
+  {
+    *pPath = 0;
+    return;
+  }
+
+  // get the path including the last '/'
+  _GetPathOfModule (sModule, pPath, nLen);
+}
+
+#else
+
 //--------------------------------------------------------------------
 static void _GetProfilePath (TCHAR *pPath)
 //--------------------------------------------------------------------
@@ -91,6 +154,8 @@ static void _GetEXEPath (LPTSTR pPath)
   // get the path including the last '/' or '\'
   _GetPathOfModule (sModule, pPath, nLen);
 }
+
+#endif
 
 //--------------------------------------------------------------------
 ConfigFile::ConfigFile
