@@ -215,7 +215,7 @@ ARC_DEFINE_LISTMETHOD (RAR)
           str_assign (sFilename, sTemp);
         }
 
-        delete sTemp;
+        delete [] sTemp;
 
         // show file
         if (aMarkHead.nHeadType == GT_RAR_FILEHEAD)

@@ -210,7 +210,7 @@ int IMPArchiveLister::make_decode_tables
           hcode = huffcodes[i] >> ttbits;
           if (ttable [n] == -IMP_MAX_NCODES)
           {
-            ttable [n] =- hdndest;
+            ttable [n] = -hdndest;
             hdnode = hdndest++;
           }
           else
@@ -524,7 +524,7 @@ int IMPArchiveLister::expand_lz
 
         if (code == -IMP_MAX_NCODES)
           break;
-        code =- code;
+        code = -code;
       }
       _DelBits (codelen_src [code + g_ncoffset [treenum]]);
       if (!code)
@@ -552,7 +552,10 @@ int IMPArchiveLister::expand_lz
 
       if (dist <= gtuint32 (dest - output))
         while (len-- && dest < output_end)
-          *dest++ = dest [-dist];
+        {
+          *dest = *(dest - dist);
+          dest++;
+        }
     }
   }
   free (code_lengths);
