@@ -704,7 +704,7 @@ struct POIFS_Header
 struct POIFS_Property
 //--------------------------------------------------------------------
 {
-  wchar_t  sName[0x20];           // 0x00
+  WCHAR    sName[0x20];           // 0x00
   gtuint16 nNameSize;             // 0x40
   gtuint8  nPropertyType;         // 0x42
   gtuint8  nNodeColor;            // 0x43

@@ -42,7 +42,7 @@ public:
   void Decode (      char*    Name,
                const gtuint8* EncName,
                const size_t   EncSize,
-                     wchar_t* NameW,
+                     WCHAR* NameW,
                const size_t   MaxDecSize)
   {
     size_t EncPos = 0, DecPos = 0;
@@ -100,7 +100,7 @@ ARC_DEFINE_LISTMETHOD (RAR)
   RAR_FileCommentHead aCommentHead;
   pstring sFilename;
   file_t nOriginalSize, nPackedSize;
-  wchar_t sFilenameW[1024];
+  WCHAR sFilenameW[1024];
 
   _SetArchiveFlag (ARC_DT_DOS);
 
@@ -215,7 +215,7 @@ ARC_DEFINE_LISTMETHOD (RAR)
           str_assign (sFilename, sTemp);
         }
 
-        delete sTemp;
+        delete [] sTemp;
 
         // show file
         if (aMarkHead.nHeadType == GT_RAR_FILEHEAD)

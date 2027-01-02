@@ -20,6 +20,15 @@ void GT_CALL DriveInfo::Init (const gtuint32 eSearchType)
   if (eSearchType == 0)
     return;
 
+#ifndef _WIN32
+  // there are no drives: all and fixed drives are the file system root, network drives are not supported
+  if (eSearchType & (GT_DRIVEINFO_ALL | GT_DRIVEINFO_FIXED))
+  {
+    SingleDriveInfo aInfo = { _T ("/"), 0 };
+    push_back (aInfo);
+  }
+#else
+
   // returns a string like this: "c:\<null>d:\<null><null>"
   static TCHAR sDriveInfoBuffer[DRIVEINFO_BUFLEN];
   ::GetLogicalDriveStrings (DRIVEINFO_BUFLEN, sDriveInfoBuffer);
@@ -51,6 +60,7 @@ void GT_CALL DriveInfo::Init (const gtuint32 eSearchType)
     // go to the next root
     pDriveInfo = _tcsninc (pDriveInfo, nDriveInfoLen + 1);
   }
+#endif
 }
 
 }  // namespace

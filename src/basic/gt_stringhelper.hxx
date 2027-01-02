@@ -49,7 +49,7 @@ GT_DECL_BASIC (void) str_replace_all (pstring& sDst, LPCTSTR sOld, LPCTSTR sNew)
 GT_DECL_BASIC (void) str_split (const pstring& sSrc, TCHAR cSep, pstring& sPart1, pstring& sPart2);
 
 GT_DECL_BASIC (gtuint8) hexchar_to_gtuint8 (const char c);
-GT_DECL_BASIC (gtuint8) hexchar_to_gtuint8 (const wchar_t c);
+GT_DECL_BASIC (gtuint8) hexchar_to_gtuint8 (const WCHAR c);
 
 // Convert the passed string to an gtuint16. String needs to have at least 4 chars!
 GT_DECL_BASIC (gtuint16) str_hex_to_gtuint16 (LPCSTR p);
@@ -59,8 +59,8 @@ GT_DECL_BASIC (gtuint16) str_hex_to_gtuint16 (LPCWSTR p);
 GT_DECL_BASIC (gtint32) str_hex_to_gtint32 (LPCSTR p);
 GT_DECL_BASIC (gtint32) str_hex_to_gtint32 (LPCWSTR p);
 
-#ifdef __GNUC__
-// not supported
+#ifndef _MSC_VER
+// not part of the C runtime
 GT_DECL_BASIC (int) _vsctprintf (LPCTSTR pFmt, va_list args);
 #endif
 

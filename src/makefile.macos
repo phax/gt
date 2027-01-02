@@ -1,0 +1,121 @@
+#
+# Build GT2 on macOS (and other POSIX systems) with clang or gcc.
+#
+# Usage (from the src directory):
+#   make -f makefile.macos            debug build
+#   make -f makefile.macos GT_DEBUG=0 optimised build
+#   make -f makefile.macos clean
+#
+# Unlike the Windows build there are no DLLs: every tool is one statically linked executable.
+# The build is always narrow (TCHAR == char, UTF-8), GT_UNICODE is ignored.
+#
+
+# Settings for the object lists in packages.mak
+GT_COMPILER = gcc
+GT_UNICODE  = 0
+ifndef GT_DEBUG
+GT_DEBUG = 1
+endif
+
+ifneq ($(GT_DEBUG),0)
+DS = d
+else
+DS =
+endif
+
+OBJ_EXT  = .o
+PATH_BASE = ../target/macos
+PATH_BIN  = $(PATH_BASE)/bin$(DS)
+PATH_OBJ  = $(PATH_BASE)/obj$(DS)
+
+include packages.mak
+
+CXX ?= c++
+
+MODULE_DIRS = 00 res basic data arc exe gen output app main_gt2 main_geew
+vpath %.cxx $(MODULE_DIRS)
+
+CPPFLAGS = \
+	$(addprefix -I,$(MODULE_DIRS)) \
+	-I$(PATH_OBJ) \
+	-include gt_stdafx.hxx \
+	-include gt_dll.hxx
+
+CXXFLAGS = -std=gnu++11 -fno-strict-aliasing -Wall -Wno-unused -Wno-multichar -Wno-sign-compare -Wno-deprecated-declarations -Wno-invalid-source-encoding -Wno-trigraphs
+ifneq ($(GT_DEBUG),0)
+CPPFLAGS += -DGT_DEBUG -D_DEBUG
+CXXFLAGS += -g -O0
+else
+CPPFLAGS += -DNDEBUG
+CXXFLAGS += -O2
+endif
+
+# The generated string table (see res/gtprf.pl)
+GEN_HRC = $(PATH_OBJ)/gt.hrc
+GEN_INC = $(PATH_OBJ)/gtres_strings.inc
+
+GT2_OBJS = \
+	$(PATH_OBJ)/gt_mainlister$(OBJ_EXT) \
+	$(PATH_OBJ)/gt_main$(OBJ_EXT) \
+	$(OBJS_STATIC_DATA) \
+	$(OBJS_STATIC_BASIC) \
+	$(OBJS_STATIC_ARC) \
+	$(OBJS_STATIC_EXE) \
+	$(OBJS_STATIC_GEN) \
+	$(OBJS_STATIC_OUTPUT) \
+	$(OBJS_STATIC_APP)
+
+GT_TEST_OBJS = \
+	$(PATH_OBJ)/gt_test$(OBJ_EXT) \
+	$(OBJS_STATIC_DATA) \
+	$(OBJS_STATIC_BASIC) \
+	$(OBJS_STATIC_OUTPUT) \
+	$(OBJS_STATIC_APP)
+
+GEEW_OBJS = \
+	$(PATH_OBJ)/gee_filedata$(OBJ_EXT) \
+	$(PATH_OBJ)/gee_output_c$(OBJ_EXT) \
+	$(PATH_OBJ)/gee_output_opcode$(OBJ_EXT) \
+	$(PATH_OBJ)/geew$(OBJ_EXT) \
+	$(OBJS_STATIC_BASIC) \
+	$(PATH_OBJ)/gt_exe_macro$(OBJ_EXT) \
+	$(PATH_OBJ)/gt_exe_pe_sect$(OBJ_EXT) \
+	$(OBJS_STATIC_OUTPUT) \
+	$(OBJS_STATIC_APP)
+
+EXES = \
+	$(PATH_BIN)/gt2 \
+	$(PATH_BIN)/gt_test \
+	$(PATH_BIN)/geew
+
+ALL_OBJS = $(sort $(GT2_OBJS) $(GT_TEST_OBJS) $(GEEW_OBJS))
+
+.PHONY: all clean
+all: $(EXES)
+
+$(PATH_BIN) $(PATH_OBJ):
+	@mkdir -p $@
+
+$(GEN_HRC) $(GEN_INC): res/gtprf.pl res/gt.prf res/gt_extensions.prf res/gt_filenames.prf | $(PATH_OBJ)
+	@cd res && perl gtprf.pl --posix $(abspath $(PATH_OBJ))
+
+$(PATH_OBJ)/%$(OBJ_EXT): %.cxx $(GEN_HRC) | $(PATH_OBJ)
+	@echo "Compiling $<"
+	@$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c -o $@ $<
+
+$(PATH_BIN)/gt2: $(GT2_OBJS) | $(PATH_BIN)
+	@echo "Linking $@"
+	@$(CXX) -o $@ $^
+
+$(PATH_BIN)/gt_test: $(GT_TEST_OBJS) | $(PATH_BIN)
+	@echo "Linking $@"
+	@$(CXX) -o $@ $^
+
+$(PATH_BIN)/geew: $(GEEW_OBJS) | $(PATH_BIN)
+	@echo "Linking $@"
+	@$(CXX) -o $@ $^
+
+clean:
+	rm -rf $(PATH_BASE)
+
+-include $(ALL_OBJS:.o=.d)

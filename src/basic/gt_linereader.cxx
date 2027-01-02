@@ -16,6 +16,7 @@ LineReader::LineReader (      LPCTSTR sFilename,
 {
   ASSERT (m_nMaxSize >= 0);
 
+#ifdef _WIN32
   m_h = CreateFile (sFilename,
                     GENERIC_READ,
                     FILE_SHARE_READ,
@@ -23,6 +24,10 @@ LineReader::LineReader (      LPCTSTR sFilename,
                     OPEN_EXISTING,
                     FILE_ATTRIBUTE_NORMAL,
                     NULL);  // templatefile
+#else
+  FILE* pFile = fopen (sFilename, "rb");
+  m_h = pFile ? (HANDLE) pFile : INVALID_HANDLE_VALUE;
+#endif
 
   if (IsValid ())
   {
@@ -38,6 +43,7 @@ void LineReader::_read ()
   ASSERT (IsValid ());
 
   // read new data from the file
+#ifdef _WIN32
   DWORD nBytesRead;
   ReadFile (m_h,
             m_pBuffer,
@@ -45,6 +51,9 @@ void LineReader::_read ()
             &nBytesRead,
             NULL);
   m_nSize          = static_cast <size_t> (nBytesRead);
+#else
+  m_nSize          = fread (m_pBuffer, 1, m_nMaxSize, (FILE*) m_h);
+#endif
   m_pCurrentBuffer = m_pBuffer;
   m_pBufferEnd     = m_pBuffer + m_nSize;
 }

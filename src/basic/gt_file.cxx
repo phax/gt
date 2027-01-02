@@ -4,7 +4,82 @@
 #include "gt_errormsg.hxx"
 #include "gt_exception.hxx"
 
+#ifndef _WIN32
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 namespace GT  {
+
+#ifndef _WIN32
+
+//--------------------------------------------------------------------
+EOpenError GT_CALL File::_Open ()
+//--------------------------------------------------------------------
+{
+  TCHAR sMessage[1024];
+
+  // open file
+  m_nFD = ::open (m_sFilename.c_str (), O_RDONLY);
+  if (m_nFD < 0)
+  {
+    const int nLastError = errno;
+    if (nLastError == EACCES || nLastError == EPERM)
+    {
+      // don't show a message if access is denied because
+      // this may happen frequently
+      return OPEN_EACCES;
+    }
+
+    pstring sRes;
+    str_assign_from_res (sRes, HRC_GTLIB_FILEBUFFER_FAILED_TO_OPEN);
+    _sntprintf (sMessage, GT_ARRAY_SIZE (sMessage), sRes.c_str (), m_sFilename.c_str ());
+    ShowWin32Error (DWORD (nLastError), sMessage);
+    return OPEN_ERROR;
+  }
+
+  struct stat aStat;
+  if (::fstat (m_nFD, &aStat) != 0)
+  {
+    ShowWin32Error (DWORD (errno), NULL);
+    return OPEN_ERROR;
+  }
+
+  // devices, FIFOs etc. cannot be mapped - skip them silently
+  if (!S_ISREG (aStat.st_mode))
+    return OPEN_EACCES;
+
+  m_nTotalFileSize = file_t (aStat.st_size);
+  if (m_nTotalFileSize == 0)
+    return OPEN_SUCCESS;
+
+  // map the complete file
+  void* pData = ::mmap (NULL, size_t (m_nTotalFileSize), PROT_READ, MAP_PRIVATE, m_nFD, 0);
+  if (pData == MAP_FAILED)
+  {
+    ShowWin32Error (DWORD (errno), NULL);
+    return OPEN_MAP_VIEW_ERROR;
+  }
+  m_pFileData = pData;
+
+  // done
+  return OPEN_SUCCESS;
+}
+
+//--------------------------------------------------------------------
+DWORD GT_CALL File::_MapPortionAtPos
+                                        (const file_t /* nMappingPos */)
+//--------------------------------------------------------------------
+{
+  // never called, because there is no dynamic mapping on POSIX
+  ASSERT (false);
+  return DWORD (ENOTSUP);
+}
+
+#else
 
 //--------------------------------------------------------------------
 EOpenError GT_CALL File::_Open ()
@@ -156,6 +231,8 @@ DWORD GT_CALL File::_MapPortionAtPos
   return m_pFileData != NULL ? ERROR_SUCCESS : GetLastError ();
 }
 
+#endif
+
 //--------------------------------------------------------------------
 gtuint8* GT_CALL File::_GetDataPtr
                                         (const file_t nOffset)
@@ -175,6 +252,7 @@ gtuint8* GT_CALL File::_GetDataPtr
   // get absolute offset
   file_t nAbsOffset = m_nScanOffset + nOffset;
 
+#ifdef _WIN32
   // handle dynamic file mapping?
   if (m_bDynamicMapping)
   {
@@ -195,6 +273,7 @@ gtuint8* GT_CALL File::_GetDataPtr
     // adopt absolute offset anyway!
     nAbsOffset -= m_nDynamicMapPos;
   }
+#endif
 
   // get ptr to data
   return ((gtuint8*) m_pFileData) + nAbsOffset;
@@ -220,6 +299,9 @@ File::File
     m_nDynamicMapSize (0),
     m_nParentMapPos   (0)
 {
+#ifndef _WIN32
+  m_nFD = -1;
+#endif
   ASSERT (sFilename);
   ASSERT (nScanOffset >= 0);
   ASSERT (!pParent || pParent->m_sFilename == this->m_sFilename);
@@ -232,6 +314,15 @@ File::~File ()
   // release on highest level!
   if (m_pParent == NULL)
   {
+#ifndef _WIN32
+    if (m_pFileData != NULL)
+      if (::munmap (m_pFileData, size_t (m_nTotalFileSize)) != 0)
+        ShowWin32Error (DWORD (errno), NULL);
+
+    if (m_nFD >= 0)
+      if (::close (m_nFD) != 0)
+        ShowWin32Error (DWORD (errno), NULL);
+#else
     if (m_pFileData != NULL)
       if (!UnmapViewOfFile (m_pFileData))
         ShowWin32Error (GetLastError (), NULL);
@@ -245,11 +336,12 @@ File::~File ()
     if (m_hFile != INVALID_HANDLE_VALUE)
       if (!CloseHandle (m_hFile))
         ShowWin32Error (GetLastError (), NULL);
+#endif
   }
   else
   {
     // Do we need to restore the mapping point?
-    if (m_nDynamicMapPos != m_nParentMapPos)
+    if (m_bDynamicMapping && m_nDynamicMapPos != m_nParentMapPos)
     {
       // restore previous positiomn
       DWORD nLastError = _MapPortionAtPos (m_nParentMapPos);

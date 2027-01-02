@@ -31,7 +31,11 @@ public:
   {
     // if handle is open - close it
     if (m_h != INVALID_HANDLE_VALUE)
+#ifdef _WIN32
       VERIFY (::CloseHandle (m_h));
+#else
+      VERIFY (fclose ((FILE*) m_h) == 0);
+#endif
     delete m_pBuffer;
   }
 

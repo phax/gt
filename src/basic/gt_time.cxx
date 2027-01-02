@@ -25,9 +25,18 @@ void GT_CALL DateTime::SetWindowsTime
                                         (const gtuint64 dWinDT)
 //--------------------------------------------------------------------
 {
+#ifdef _WIN32
   WORD nDate, nTime;
   FileTimeToDosDateTime ((FILETIME*) &dWinDT, &nDate, &nTime);  // kernel32.dll
   SetDOSTime ((nDate << 16) + nTime);
+#else
+  // FILETIME: 100ns intervals since 1601-01-01; 11644473600 seconds until 1970-01-01
+  const gtint64 nUnixSecs = gtint64 (dWinDT / 10000000) - 11644473600LL;
+  if (nUnixSecs >= 0 && nUnixSecs <= gtint64 (0xFFFFFFFFLL))
+    SetUnixTime (gtuint32 (nUnixSecs));
+  else
+    SetDOSTime (0);
+#endif
 }
 
 //--------------------------------------------------------------------

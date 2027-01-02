@@ -6,15 +6,21 @@ namespace GT {
 
   // #f# We have a problem if the commandline looks like "c:*.dll" -> in this case the path is not resolved correctly!
 
+#ifdef _WIN32
 const TCHAR PATH_SEP = _T ('\\');
+#else
+const TCHAR PATH_SEP = _T ('/');
+#endif
 
 //--------------------------------------------------------------------
 DirEntry::DirEntry (const pstring& sName)
 //--------------------------------------------------------------------
   : m_sName (sName)
 {
+#ifdef _WIN32
   // ensure we have only '\' chars
   str_replace_all (m_sName, _T ('/'), PATH_SEP);
+#endif
 }
 
 //--------------------------------------------------------------------

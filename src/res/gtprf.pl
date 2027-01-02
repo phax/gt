@@ -92,7 +92,7 @@ sub read_file ()
         do
         {
           $nRepl = 0;
-          if ($sMacro =~ s/^\s*\$\$(\w+)(.+)$/\2/)
+          if ($sMacro =~ s/^\s*\$\$(\w+)(.*)$/\2/)
           {
             # check if macro exists
             my $sRefMacro = $1;
@@ -107,7 +107,7 @@ sub read_file ()
               $sFullMacro .= $macros{$sRefMacro};
             }
           }
-          elsif ($sMacro =~ s/^\s*\"([^\"]*)\"(.+)$/\2/)
+          elsif ($sMacro =~ s/^\s*\"([^\"]*)\"(.*)$/\2/)
           {
             $nRepl++;
             $sFullMacro .= $1;
@@ -200,10 +200,10 @@ sub read_file ()
 sub create_hrc ()
 {
   # print HRC file
-  open H, ">gt.hrc" || die;
+  open H, ">".$outdir."gt.hrc" || die;
   print H "// This file is generated! Do NOT edit.\n";
   print H "#ifndef _GT_HRC_\n";
-  print H "#define _GT_RHC_\n";
+  print H "#define _GT_HRC_\n";
 
   # Starting index
   $nIndex = 10000;
@@ -244,6 +244,36 @@ sub create_rc_lang ()
   print R "}\n" if ($nIndex > 0);
 }
 
+# Convert a Windows resource string literal to a C string literal for POSIX:
+# "" becomes \", and the MSVC specific printf formats are converted
+sub posix_string ()
+{
+  my ($s) = @_;
+  $s =~ s/^"(.*)"$/$1/;
+  $s =~ s/""/\\"/g;
+  $s =~ s/%([-+ #0-9.]*)I64/%$1ll/g;
+  $s =~ s/%([-+ #0-9.]*)l([dux])/%$1$2/g;
+  # commandline switches start with '-' because '/' starts an absolute path
+  $s =~ s/'\/(\w)/'-$1/g;
+  $s =~ s/ \/alldrives/ -alldrives/g;
+  return '"'.$s.'"';
+}
+
+# print the string table as C array initialiser for POSIX builds (English only)
+sub create_posix_inc ()
+{
+  open R, ">".$outdir."gtres_strings.inc" || die;
+  print R "// This file is generated! Do NOT edit.\n";
+  foreach $strid (sort keys %str_rc)
+  {
+    if (defined $str_rc{$strid}{'en'})
+    {
+      print R '  { '.$strid.', '.&posix_string ($str_rc{$strid}{'en'})." },\n";
+    }
+  }
+  close R;
+}
+
 sub create_rc ()
 {
   open R, ">gtres.rc" || die;
@@ -265,6 +295,15 @@ sub main ()
 {
   print "ResGen Start\n";
 
+  # "--posix <dir>" creates gt.hrc and gtres_strings.inc in <dir> instead of gt.hrc and gtres.rc
+  $posix = 0;
+  $outdir = "";
+  if (scalar (@ARGV) >= 2 && $ARGV[0] eq "--posix")
+  {
+    $posix = 1;
+    $outdir = $ARGV[1]."/";
+  }
+
   @langs = "";
   %str_hrc = ();
   %str_rc = ();
@@ -278,7 +317,14 @@ sub main ()
   }
 
   &create_hrc ();
-  &create_rc ();
+  if ($posix)
+  {
+    &create_posix_inc ();
+  }
+  else
+  {
+    &create_rc ();
+  }
 
   print "ResGen Done\n";
 }
